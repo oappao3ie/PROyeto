@@ -33,6 +33,18 @@ for x in range(gridSizeX):
 
         if sea:
             selColor = (0, 0, 255)
+        else:
+
+            ground = Vector3(0, 0, 0)
+            
+            if value1 < 0.2: 
+                ground = Vector3(235, 233, 118) 
+            elif value1 > 0.25 and value2 == 1:
+                ground = Vector3(100, 100, 100)
+            else:
+                ground = Vector3(76, 166, 62)
+
+            selColor = (ground.x, ground.y, ground.z)
 
         colorValue = selColor
 
