@@ -1,3 +1,5 @@
+from math import *
+
 def clamp(val, lo=0.0, hi=1.0):
     return max(lo, min(hi, val))
 
@@ -23,6 +25,38 @@ class Vector3:
 
     def __add__(self, other):
         return Vector3(self.x + other.x, self.y + other.y, self.z + other.z)
+
+    def __radd__(self, other):
+        return self + other
+
+    def __sub__(self, other):
+        return Vector3(self.x - other.x, self.y - other.y, self.z - other.z)
+
+    def __rsub__(self, other):
+        return self - other
+
+    def __mul__(self, other):
+        b = other
+        if type(other) == type(1) or type(other) == type(0.5):
+            b = Vector3(other, other, other)
+
+        return Vector3(self.x * b.x, self.y * b.y, self.z * b.z)
+
+    def __truediv__(self, other):
+        b = other
+        if type(other) == type(1) or type(other) == type(0.5):
+            b = Vector3(other, other, other)
+
+        return Vector3(self.x / b.x, self.y / b.y, self.z / b.z)
+
+    def length(self):
+        return sqrt(self.x**2 + self.y**2 + self.z**2)
+
+    def normalize(self):
+        return self / self.length()
+
+    def dot(self, other):
+        return (self.x * other.x) + (self.y * other.y) + (self.z * other.z)
 
     def lerp(self, other, w, linear_color=True):
         if not isinstance(other, Vector3):
