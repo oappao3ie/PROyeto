@@ -42,6 +42,9 @@ class Vector3:
 
         return Vector3(self.x * b.x, self.y * b.y, self.z * b.z)
 
+    def __rmul__(self, other):
+        return self * other
+
     def __truediv__(self, other):
         b = other
         if type(other) == type(1) or type(other) == type(0.5):
