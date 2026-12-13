@@ -5,10 +5,11 @@ from math import*
 resolution  = 8
 
 class Sphere():
-    def __init__(self, position=Vector3(0, 0, 0), radius = 2):
+    def __init__(self, position=Vector3(0, 0, 0), radius = 2, color=(128, 128, 128)):
 
         self.position = position
         self.radius = radius
+        self.color = Vector3(color[0], color[1], color[2])
 
 def intersect_sphere(
     ray_origin: Vector3,
@@ -50,15 +51,21 @@ def intersect_sphere(
 
     return None
 
+class Camera():
+    def __init__(self):
+        self.position = Vector3(0, 0, -5)
+        self.pitch = 0
+        self.yaw = 0
+        self.LookVector = Vector3(0, 0, 0)
+        self.RightVector = Vector3(0, 0, 0)
+
 class Renderer():
     def __init__(self, windowSize=(500, 500), windowSurface=None):
 
         self.viewportWidth = windowSize[0]
         self.viewportHeight = windowSize[1]
         self.surface = windowSurface
-        self.cameraOrigin = Vector3(0, 0, -5)
-        self.pitch = 0
-        self.yaw = 0
+        self.camera = Camera()
 
     def drawFrame(self, time=0):
         aspect_ratio = self.viewportWidth / self.viewportHeight
@@ -68,16 +75,28 @@ class Renderer():
 
         buffer = pg.surface.Surface((width, height))
 
-        ray_origin = self.cameraOrigin
-        sphere_center = Vector3(0.0, 0.0, 0.0)
-        sphere_radius = 1.5
+        ray_origin = self.camera.position
 
         inv_w = 2.0 / width
         inv_h = 2.0 / height
 
         # Precompute trig values for camera rotation (in radians)
-        cos_p, sin_p = cos(self.pitch), sin(self.pitch)
-        cos_y, sin_y = cos(self.yaw), sin(self.yaw)
+        cos_p, sin_p = cos(self.camera.pitch), sin(self.camera.pitch)
+        cos_y, sin_y = cos(self.camera.yaw), sin(self.camera.yaw)
+
+        balls = [Sphere(Vector3(0, 1, 0), 2, (255, 0, 0)), Sphere(Vector3(0, -2, 0), 3.5, (0, 255, 0)), Sphere(Vector3(3, 4, -3), 2, (0, 0, 255))]
+
+        self.camera.LookVector = Vector3(
+            cos_p * sin_y,
+            -sin_p,
+            cos_p * cos_y
+        )
+
+        self.camera.RightVector = Vector3(
+            cos_y,
+            0,
+            -sin_y
+        )
 
         buffer.lock()
         for x in range(width):
@@ -98,26 +117,46 @@ class Renderer():
 
                 ray_dir = Vector3(dx_final, dy_p, dz_final).normalize()
 
-                # 4. Call the intersection function
-                hit = intersect_sphere(ray_origin, ray_dir, sphere_center, sphere_radius)
+                closestT = float(inf)
+                closestData = None
+                
+                for ball in balls:
+                    hit = intersect_sphere(ray_origin, ray_dir, ball.position, ball.radius)
+                    
+                    if hit is not None and hit[0] < closestT:
+                        closestT = hit[0]
+                        closestData = (hit[0], hit[1], hit[2], ball)
 
-                if hit is None:
-                    buffer.set_at((x, y), (0, 0, 0))
+                if closestData is not None:
+
+                    t, hit_point, normal, hitBall = closestData
+                        
+                    baseColor = hitBall.color
+                    sunDir = Vector3(0, 1, -0.5)
+    
+                    dot = normal.dot(sunDir)
+    
+                    dot = min(max(dot, 0.2), 1)
+    
+                    vColor = baseColor * dot
+                    color = (vColor.x, vColor.y, vColor.z)
+
+                    for ball in balls:
+                        if ball is hitBall:
+                            continue
+                        hit = intersect_sphere(hit_point + (normal * 0.001), sunDir, ball.position, ball.radius)
+
+                        if hit:
+                            vColor = baseColor * 0.2
+                            color = (vColor.x, vColor.y, vColor.z)
+                            break
+    
+                    buffer.set_at((x, y), color)
                     continue
 
-                t, hit_point, normal = hit
-
-                baseColor = Vector3(128, 128, 128)
-                sunDir = Vector3(0, 1, 0.5)
-
-                dot = normal.dot(sunDir)
-
-                dot = min(max(dot, 0), 1)
-
-                vColor = baseColor * dot
-                color = (vColor.x, vColor.y, vColor.z)
-
-                buffer.set_at((x, y), color)
+                else:
+                    buffer.set_at((x, y), (135, 206, 235))
+                    continue
 
         buffer.unlock()
         pg.transform.scale(buffer, (self.viewportWidth, self.viewportHeight), self.surface)
