@@ -1,14 +1,17 @@
 import pygame as pg
-import renderer
+from renderer import*
 from vector import Vector3
 from math import *
+from random import randint
+from physics import PhysicsEngine
 
 mw = pg.display.set_mode((500, 500))
 clock = pg.time.Clock()
 fps = 60
 pg.event.set_grab(True)
 pg.mouse.set_visible(False)
-mainRenderer = renderer.Renderer((500, 500), mw)
+mainRenderer = Renderer((500, 500), mw)
+engine = PhysicsEngine()
 
 lastMouseX = -1
 lastMouseY = -1
@@ -17,6 +20,19 @@ Wholding = False
 Sholding = False
 Aholding = False
 Dholding = False
+
+def sign(x):
+    if x < 0:
+        return -1
+    else:
+        return 1
+
+def spawnBalls():
+    for i in range(100):
+        ball = Sphere(Vector3(randint(-50, 50), randint(0, 10), randint(-50, 50)), randint(1, 3))
+        mainRenderer.scene.append(ball)
+
+spawnBalls()
 
 while True:
     mw.fill((255, 255, 255))
@@ -28,7 +44,11 @@ while True:
         if event.type == pg.MOUSEMOTION:
             diffX, diffY = event.rel
             mainRenderer.camera.yaw += radians(diffX)
-            mainRenderer.camera.pitch += radians(diffY)
+            limit = radians(86)
+            if abs(mainRenderer.camera.pitch) <= limit:
+                mainRenderer.camera.pitch += radians(diffY)
+
+            mainRenderer.camera.pitch = max(-limit, min(limit, mainRenderer.camera.pitch))
         if event.type == pg.KEYDOWN:
             if event.key == pg.K_w:
                 Wholding = True
@@ -59,6 +79,10 @@ while True:
         mainRenderer.camera.position -= mainRenderer.camera.RightVector*0.3
     if Dholding:
         mainRenderer.camera.position += mainRenderer.camera.RightVector*0.3
+
+    engine.balls = mainRenderer.scene
+
+    engine.simulate()
 
     mainRenderer.drawFrame(clock.get_time())
     clock.tick(fps)
