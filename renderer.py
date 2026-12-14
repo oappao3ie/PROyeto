@@ -17,6 +17,7 @@ class Sphere:
         self.radius = radius
         self.color = Vector3(color[0], color[1], color[2])
         self.velocity = Vector3(0, 0, 0)
+        self.reflectiveness = 0
 
 class Camera:
     def __init__(self):
@@ -162,10 +163,14 @@ def _render_kernel(
                 base_b = colors[hit_idx, 2]
 
             if is_in_shadow(hit_x, hit_y, hit_z, norm_x, norm_y, norm_z, sun_x, sun_y, sun_z, centers, radii_sq, hit_idx):
-                shade = 0.3
+                shade = 0.2
             else:
                 dot = norm_x * sun_x + norm_y * sun_y + norm_z * sun_z
-                shade = min(max(dot, 0.3), 1.0)
+                shade = min(max(dot, 0.2), 1.0)
+
+            base_r = min(base_r, 255)
+            base_g = min(base_g, 255)
+            base_b = min(base_b, 255)
 
             out_pixels[x, y, 0] = int(base_r * shade)
             out_pixels[x, y, 1] = int(base_g * shade)
@@ -198,6 +203,7 @@ class Renderer:
         centers = np.empty((n, 3), dtype=np.float64)
         radii_sq = np.empty(n, dtype=np.float64)
         colors = np.empty((n, 3), dtype=np.float64)
+        reflectiveness = np.empty(n, dtype=np.float64)
 
         for i, ball in enumerate(self.scene):
             centers[i, 0] = ball.position.x
@@ -207,6 +213,7 @@ class Renderer:
             colors[i, 0] = ball.color.x
             colors[i, 1] = ball.color.y
             colors[i, 2] = ball.color.z
+            reflectiveness[i] = ball.reflectiveness
 
         _render_kernel(
             self.width, self.height,
