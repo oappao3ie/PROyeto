@@ -114,14 +114,13 @@ def is_in_shadow(hit_x, hit_y, hit_z, norm_x, norm_y, norm_z, sun_x, sun_y, sun_
 
     return False
 
-
 @njit(parallel=True, fastmath=True)
 def _render_kernel(
     width, height,
     aspect_ratio,
     cam_x, cam_y, cam_z,
     cos_p, sin_p, cos_y, sin_y,
-    centers, radii_sq, colors,
+    centers, radii_sq, colors, reflectiveness,
     sun_x, sun_y, sun_z,
     out_pixels,
 ):
@@ -145,6 +144,7 @@ def _render_kernel(
             hit_x = cam_x + ray_x * closest_t
             hit_y = cam_y + ray_y * closest_t
             hit_z = cam_z + ray_z * closest_t
+            baseReflectiveness = 0
 
             if hit_idx == FLOOR_HIT:
                 norm_x, norm_y, norm_z = 0.0, (1.0 if ray_y < 0.0 else -1.0), 0.0
@@ -152,6 +152,7 @@ def _render_kernel(
                     base_r, base_g, base_b = 20.0, 180.0, 60.0
                 else:
                     base_r, base_g, base_b = 1.0, 90.0, 12.0
+                baseReflectiveness = 0
             else:
                 norm_x, norm_y, norm_z = normalize3(
                     hit_x - centers[hit_idx, 0],
@@ -161,6 +162,7 @@ def _render_kernel(
                 base_r = colors[hit_idx, 0]
                 base_g = colors[hit_idx, 1]
                 base_b = colors[hit_idx, 2]
+                baseReflectiveness = reflectiveness[hit_idx]
 
             if is_in_shadow(hit_x, hit_y, hit_z, norm_x, norm_y, norm_z, sun_x, sun_y, sun_z, centers, radii_sq, hit_idx):
                 shade = 0.2
@@ -168,13 +170,77 @@ def _render_kernel(
                 dot = norm_x * sun_x + norm_y * sun_y + norm_z * sun_z
                 shade = min(max(dot, 0.2), 1.0)
 
+            base_r *= shade
+            base_g *= shade
+            base_b *= shade
+
+            if baseReflectiveness != 0:
+
+                refDot = norm_x * ray_x + norm_y * ray_y + norm_z * ray_z
+
+                refX = (2 * refDot * norm_x - ray_x) * -1
+                refY = (2 * refDot * norm_y - ray_y) * -1
+                refZ = (2 * refDot * norm_z - ray_z) * -1
+
+                refOriginX = hit_x + norm_x * 0.001
+                refOriginY = hit_y + norm_y * 0.001
+                refOriginZ = hit_z + norm_z * 0.001
+
+                Rclosest_t, Rhit_idx = trace_closest_hit(refOriginX, refOriginY, refOriginZ, refX, refY, refZ, centers, radii_sq)
+
+                rHitX = hit_x + refX * Rclosest_t
+                rHitY = hit_y + refY * Rclosest_t
+                rHitZ = hit_z + refZ * Rclosest_t
+
+                Rnorm_x, Rnorm_y, Rnorm_z = 0, 0, 0
+
+                reflectedR = 0
+                reflectedG = 0
+                reflectedB = 0
+
+                if Rhit_idx == SKY_HIT:
+                    reflectedR = 135
+                    reflectedG = 206
+                    reflectedB = 235
+                elif Rhit_idx == FLOOR_HIT:
+                    Rnorm_x, Rnorm_y, Rnorm_z = 0.0, (1.0 if refY < 0.0 else -1.0), 0.0
+                    if (int(floor(rHitX / TILE_SIZE)) + int(floor(rHitZ / TILE_SIZE))) % 2 == 0:
+                        reflectedR, reflectedG, reflectedB = 20.0, 180.0, 60.0
+                    else:
+                        reflectedR, reflectedG, reflectedB = 1.0, 90.0, 12.0
+                else:
+                    Rnorm_x, Rnorm_y, Rnorm_z = normalize3(
+                        rHitX - centers[Rhit_idx, 0],
+                        rHitY - centers[Rhit_idx, 1],
+                        rHitZ - centers[Rhit_idx, 2],
+                    )
+                    reflectedR = colors[Rhit_idx, 0]
+                    reflectedG = colors[Rhit_idx, 1]
+                    reflectedB = colors[Rhit_idx, 2]
+
+                Rshade = 1.0
+                if is_in_shadow(rHitX, rHitY, rHitZ, Rnorm_x, Rnorm_y, Rnorm_z, sun_x, sun_y, sun_z, centers, radii_sq, Rhit_idx):
+                    Rshade = 0.2
+                elif Rhit_idx != SKY_HIT:
+                    dot = Rnorm_x * sun_x + Rnorm_y * sun_y + Rnorm_z * sun_z
+                    Rshade = min(max(dot, 0.2), 1.0)
+
+                reflectedR *= Rshade
+                reflectedG *= Rshade
+                reflectedB *= Rshade
+
+                base_r = base_r + baseReflectiveness * (reflectedR - base_r)
+                base_g = base_g + baseReflectiveness * (reflectedG - base_g)
+                base_b = base_b + baseReflectiveness * (reflectedB - base_b)
+
+                
             base_r = min(base_r, 255)
             base_g = min(base_g, 255)
             base_b = min(base_b, 255)
 
-            out_pixels[x, y, 0] = int(base_r * shade)
-            out_pixels[x, y, 1] = int(base_g * shade)
-            out_pixels[x, y, 2] = int(base_b * shade)
+            out_pixels[x, y, 0] = int(base_r)
+            out_pixels[x, y, 1] = int(base_g)
+            out_pixels[x, y, 2] = int(base_b)
 
 
 class Renderer:
@@ -190,7 +256,7 @@ class Renderer:
         self.aspect_ratio = self.viewportWidth / self.viewportHeight
         self.buffer = pg.Surface((self.width, self.height))
         self.pixel_array = np.zeros((self.width, self.height, 3), dtype=np.uint8)
-        self.sun_dir = Vector3(0, 1, -0.5).normalize()
+        self.sun_dir = Vector3(0, 0.5, -0.5).normalize()
 
     def drawFrame(self, time=0):
         cos_p, sin_p = cos(self.camera.pitch), sin(self.camera.pitch)
@@ -220,7 +286,7 @@ class Renderer:
             self.aspect_ratio,
             self.camera.position.x, self.camera.position.y, self.camera.position.z,
             cos_p, sin_p, cos_y, sin_y,
-            centers, radii_sq, colors,
+            centers, radii_sq, colors, reflectiveness,
             self.sun_dir.x, self.sun_dir.y, self.sun_dir.z,
             self.pixel_array,
         )

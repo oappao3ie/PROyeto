@@ -30,6 +30,7 @@ def sign(x):
 def spawnBalls():
     for i in range(100):
         ball = Sphere(Vector3(randint(-1, 1), randint(0, 10), randint(-1, 1)), randint(1, 3))
+        ball.reflectiveness = randint(0, 10)/10
         mainRenderer.scene.append(ball)
 
 spawnBalls()
